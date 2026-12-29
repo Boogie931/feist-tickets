@@ -196,7 +196,7 @@ $('noteForm').onsubmit = e => {
 const FIELDS = ['business', 'owner', 'supportType', 'reachedOn', 'processor', 'contact', 'status', 'completedOn', 'result', 'outcome', 'notes'];
 const LABEL = { business: 'business name', owner: "owner's name", supportType: 'support needed', reachedOn: 'date reached out', processor: 'processor', contact: 'contact', status: 'status', completedOn: 'date completed', result: 'outcome', outcome: 'outcome details', notes: 'notes' };
 function openForm(t, preset = {}) {
-  S.editId = t?.id || null;
+  S.editId = t?.id || null; filled = {};
   const v = { reachedOn: ymd(), status: 'new', ...t, ...preset };
   S.before = t ? Object.fromEntries(FIELDS.map(f => [f, t[f] || ''])) : null;
   FIELDS.forEach(f => { $('f-' + f).value = v[f] || ''; });
@@ -219,9 +219,16 @@ function formState() {
 }
 $('f-status').onchange = formState;
 $('f-business').oninput = formState;
+// Fill in owner and contact for a known business; take them back out if the business is changed.
+let filled = {};
 $('f-business').onchange = () => {
+  if (S.editId) return;
+  for (const f in filled) if ($('f-' + f).value === filled[f]) $('f-' + f).value = '';
+  filled = {};
   const b = businesses().find(x => x.key === bizKey($('f-business').value));
-  if (b && !S.editId) { $('f-business').value = b.name; if (!$('f-owner').value) $('f-owner').value = ownerOf(b.name); if (!$('f-contact').value) $('f-contact').value = b.tickets[0].contact || ''; }
+  if (!b) return;
+  $('f-business').value = b.name;
+  for (const [f, v] of [['owner', ownerOf(b.name)], ['contact', b.tickets[0].contact]]) if (v && !$('f-' + f).value) $('f-' + f).value = filled[f] = v;
 };
 $('form').onsubmit = e => {
   e.preventDefault();
