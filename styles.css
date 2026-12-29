@@ -1,4 +1,6 @@
 :root{
+  color-scheme:only light; /* stops phone browsers from darkening the page */
+  background:#fff;
   --blue:#2253a5; --blue-d:#193f80; --green:#a3cc39; --ink:#231f20; --soft:#5d595a; --line:#dcdada; --hush:#f5f4f4;
   --new:#2253a5; --sent:#7a3e9d; --completed:#4c7a0d; --followup:#0b7285; --closed:#5d595a;
   --warn:#ffd84d; --warn-bg:#fff8dc; --late:#c4261d; --late-bg:#fdeceb;
@@ -6,7 +8,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:#fff;color:var(--ink);color-scheme:light;font:16px/1.45 "Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.45 "Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
 h1,h2,p{margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
 button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:600;cursor:pointer;touch-action:manipulation}
