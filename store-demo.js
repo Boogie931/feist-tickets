@@ -28,6 +28,9 @@ export function demoStore() {
       closedOn: r[4] === 'closed' ? ymd(day(r[8] - 2)) : '', createdAt: at, createdByEmail: r[6].email, createdByName: r[6].name, log
     };
   });
+  list.forEach(t => { t.seen = { u_jeremy_example_com: t.log.length }; });
+  list[1].log.push({ at: Date.now() - 6e5, by: B.name, email: B.email, text: 'Processor says the batch will clear tonight' });
+  list[9].log.push({ at: Date.now() - 36e5, by: B.name, email: B.email, text: 'Merchant called back and is happy to talk in January' });
   let settings = {}, onT, onS, n = 0;
   const push = async () => { onT(structuredClone(list)); };
   return {
@@ -36,6 +39,7 @@ export function demoStore() {
     watch(t, s) { onT = t; onS = s; s(settings); push(); return () => {}; },
     create: t => { list.push({ ...t, id: 'added' + n++ }); return push(); },
     update: (id, patch, entry) => { const t = list.find(x => x.id === id); Object.assign(t, patch); t.log.push(entry); return push(); },
+    markSeen: (id, key, n) => { (list.find(x => x.id === id).seen ??= {})[key] = n; return push(); },
     remove: id => { list = list.filter(x => x.id !== id); return push(); },
     saveSettings: async s => { settings = s; onS(s); }
   };

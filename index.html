@@ -16,7 +16,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261229194747">
 </head>
 <body>
 
@@ -47,6 +47,7 @@
   </div>
 
   <main>
+    <div id="news" hidden></div>
     <div id="tiles" role="group" aria-label="Filter by stage"></div>
 
     <div id="tools">
@@ -150,6 +151,10 @@
     <p>Tickets in New or Sent in are flagged by how many days they have been active. These numbers apply to everyone.</p>
     <label for="set-warn">Yellow flag after (days) <input id="set-warn" type="number" min="1" max="365" inputmode="numeric" required></label>
     <label for="set-late">Red flag after (days) <input id="set-late" type="number" min="2" max="366" inputmode="numeric" required></label>
+    <h3>New update alerts on this device</h3>
+    <label class="check" for="set-sound"><input type="checkbox" id="set-sound"> Play a sound</label>
+    <label class="check" for="set-alert" id="alertRow"><input type="checkbox" id="set-alert"> Show a computer alert when the app is open in the background</label>
+    <p id="alertNote" class="err" hidden>Your browser is blocking alerts for this site. Allow notifications in the browser's site settings, then try again.</p>
     <p id="setErr" class="err" role="alert" hidden></p>
     <div class="foot"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
     <p class="who"><span id="whoami"></span> <button type="button" id="signOut">Sign out</button></p>
@@ -157,6 +162,7 @@
 </dialog>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js"></script>
+<button id="ping" hidden></button>
+<script type="module" src="app.js?v=20261229194747"></script>
 </body>
 </html>

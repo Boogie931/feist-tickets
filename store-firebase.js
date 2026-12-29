@@ -1,6 +1,6 @@
 // Live data: Google sign-in plus the shared Firestore collections.
-import * as F from './vendor/firebase.js';
-import { firebaseConfig } from './config.js';
+import * as F from './vendor/firebase.js?v=20261229194747';
+import { firebaseConfig } from './config.js?v=20261229194747';
 
 export function firebaseStore() {
   // Named app, so signing out here does not sign anyone out of Route CRM.
@@ -40,6 +40,7 @@ export function firebaseStore() {
     },
     create: t => F.setDoc(F.doc(tickets), t),
     update: (id, patch, entry) => F.updateDoc(ticket(id), { ...patch, log: F.arrayUnion(entry) }),
+    markSeen: (id, key, n) => F.updateDoc(ticket(id), { [`seen.${key}`]: n }),
     remove: id => F.deleteDoc(ticket(id)),
     saveSettings: s => F.setDoc(settings, s)
   };

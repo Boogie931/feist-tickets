@@ -1,5 +1,5 @@
-import { STAGES, DEFAULTS, ymd, addDays, fmt, daysBetween, stageOf, dueOn, daysActive, daysSinceAdded, flagOf, bizKey, periodRange, inRange, matches, sorters } from './logic.js';
-import { buildReport, toCsv, toPdf } from './report.js';
+import { STAGES, DEFAULTS, ymd, addDays, fmt, daysBetween, stageOf, dueOn, daysActive, daysSinceAdded, flagOf, bizKey, periodRange, inRange, matches, sorters, unreadOf, seenKey } from './logic.js?v=20261229194747';
+import { buildReport, toCsv, toPdf } from './report.js?v=20261229194747';
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,7 +16,7 @@ const S = {
   store: null, user: null, tickets: [], settings: { ...DEFAULTS }, loaded: false,
   tab: 'open', stage: 'all', q: '', period: 'all', offset: 0, from: '', to: '', biz: null,
   sort: { open: { by: 'active', dir: -1 }, past: { by: 'closed', dir: -1 }, businesses: { by: 'name', dir: 1 } },
-  openId: null, editId: null
+  openId: null, editId: null, news: false, unread: new Map(), fresh: []
 };
 try { const s = JSON.parse(localStorage.getItem('feist-ticket-sort')); for (const k in S.sort) if (SORTS[k].some(o => o[0] === s?.[k]?.by)) S.sort[k] = s[k]; } catch {}
 
@@ -25,7 +25,7 @@ let toastTimer;
 function toast(m) { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3500); }
 // Writes are not awaited: Firestore applies them at once and syncs when the connection returns.
 function write(promise, done) { promise.catch(e => { console.error(e); toast('That change was not saved. Check your access and try again.'); }); if (done) toast(navigator.onLine ? done : done + '. It will sync when you are back online.'); }
-const entry = text => ({ at: Date.now(), by: S.user.name, text });
+const entry = text => ({ at: Date.now(), by: S.user.name, email: S.user.email, text });
 const get = id => S.tickets.find(t => t.id === id);
 const chip = st => `<span class="chip s-${st}">${esc(STAGES[st])}</span>`;
 function ageText(t) {
@@ -38,6 +38,66 @@ function ageText(t) {
 const age = t => `<span class="age ${flagOf(t, S.settings)}">${ageText(t)}</span>`;
 const NEXT = { new: 'Mark sent in', sent: 'Mark completed', completed: 'Finish follow-up', followup: 'Finish follow-up' };
 const nextBtn = (t, cls = '') => NEXT[stageOf(t)] ? `<button class="${cls}" data-next="${esc(t.id)}">${NEXT[stageOf(t)]}</button>` : '';
+
+/* ---------- new updates ---------- */
+const prefs = { sound: true, alert: false };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem('feist-alerts'))); } catch {}
+const canAlert = 'Notification' in window && matchMedia('(pointer:fine)').matches;
+let audio;
+// Browsers only allow sound after the person has touched the page once.
+addEventListener('pointerdown', () => { try { audio ??= new AudioContext(); if (audio.state === 'suspended') audio.resume(); } catch {} });
+function chime() {
+  if (!prefs.sound || audio?.state !== 'running') return;
+  [[880, 0], [1175, .14]].forEach(([hz, at]) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+    o.frequency.value = hz; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + .02); g.gain.exponentialRampToValueAtTime(0.0001, t + .35);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .4);
+  });
+}
+const isNew = (t, u) => u.includes(t.log[0]);
+const short = s => s.length > 90 ? s.slice(0, 88) + '…' : s;
+function updateNote(t) {
+  const u = S.unread.get(t.id); if (!u) return '';
+  const last = u[u.length - 1];
+  return `<span class="upd"><b>${isNew(t, u) ? 'New ticket' : u.length > 1 ? u.length + ' new updates' : 'New update'}</b> ${esc(last.by)}: ${esc(short(last.text))}</span>`;
+}
+let pingTimer;
+function ping(list) {
+  const t = list[0], u = S.unread.get(t.id), last = u[u.length - 1], many = list.length > 1;
+  const title = many ? `${list.length} tickets have new updates` : `${t.business}: ${isNew(t, u) ? 'new ticket' : 'new update'}`;
+  const text = many ? 'Open to see them' : `${last.by}: ${short(last.text)}`;
+  chime();
+  const open = () => { if (many) { S.news = true; render(); scrollTo(0, 0); } else if (get(t.id)) openTicket(t.id); };
+  if (document.hidden && prefs.alert && canAlert && Notification.permission === 'granted') {
+    try { const n = new Notification(title, { body: text, icon: 'icon-192.png', tag: many ? 'many' : t.id }); n.onclick = () => { focus(); open(); n.close(); }; } catch {}
+  }
+  const p = $('ping'); p.innerHTML = `<b>${esc(title)}</b><span>${esc(text)}</span>`; p.hidden = false;
+  p.onclick = () => { p.hidden = true; open(); };
+  clearTimeout(pingTimer); pingTimer = setTimeout(() => { p.hidden = true; }, 10000);
+}
+function takeTickets(list) {
+  const before = S.loaded ? S.unread : null;
+  S.tickets = list; S.unread = new Map();
+  for (const t of list) { const u = unreadOf(t, S.user); if (u.length) S.unread.set(t.id, u); }
+  readOpen();
+  const added = before ? list.filter(t => (S.unread.get(t.id)?.length || 0) > (before.get(t.id)?.length || 0)) : [];
+  if (added.length) ping(added);
+}
+function markRead(t) { S.unread.delete(t.id); S.store.markSeen(t.id, seenKey(S.user.email), t.log.length).catch(e => console.warn('Could not mark as read', e.code)); }
+// The ticket on screen counts as read, but only while the person is actually looking at the page.
+function readOpen() {
+  const t = S.openId && get(S.openId), u = t && S.unread.get(t.id);
+  if (!u || document.hidden) return;
+  S.fresh.push(...u.map(e => e.at + e.text)); markRead(t);
+}
+function renderNews() {
+  const n = S.unread.size;
+  if (!n) S.news = false;
+  $('news').hidden = !n;
+  $('news').innerHTML = n ? `<b>${plural(n, 'ticket')} ${n === 1 ? 'has' : 'have'} something new</b><button data-news>${S.news ? 'Back to all tickets' : 'Show ' + (n === 1 ? 'it' : 'them')}</button><button data-readall>Mark all as read</button>` : '';
+  document.title = (n ? `(${n}) ` : '') + 'Feist service tickets';
+  try { (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {}); } catch {}
+}
 
 /* ---------- list views ---------- */
 function range() { return periodRange(S.period, S.offset, S.from, S.to); }
@@ -57,7 +117,7 @@ function table(list, mode) {
   return `<table><thead><tr>${biz ? '<th>Support needed</th>' : head('name', 'Business') + '<th>Support needed</th>'}<th>Processor</th>${past ? head('status', 'Outcome') : head('status', 'Status')}${biz ? '<th>Outcome</th>' : ''}<th>Submitted by</th><th>Reached out</th>${past ? head('closed', 'Closed') : ''}${past ? '<th>Time taken</th>' : biz ? '<th>Time active</th>' : head('active', 'Days active')}${past || biz ? '' : head('added', 'Days since added') + '<th></th>'}</tr></thead><tbody>${list.map(t => {
     const st = stageOf(t), out = `${esc(t.result || 'Not set')}${t.outcome ? `<small>${esc(t.outcome)}</small>` : ''}`;
     return `<tr data-id="${esc(t.id)}" class="${flagOf(t, S.settings)}">
-      <td><button class="link biz" data-open="${esc(t.id)}">${esc(biz ? t.supportType : t.business)}</button>${t.contact ? `<small>${esc(t.contact)}</small>` : ''}</td>
+      <td><button class="link biz" data-open="${esc(t.id)}">${esc(biz ? t.supportType : t.business)}</button>${t.contact ? `<small>${esc(t.contact)}</small>` : ''}${updateNote(t)}</td>
       ${biz ? '' : `<td>${esc(t.supportType)}</td>`}<td>${esc(t.processor) || '<small>Not sent yet</small>'}</td>
       <td>${past ? out : chip(st)}</td>${biz ? `<td>${t.result || t.outcome ? out : ''}</td>` : ''}<td>${esc(t.createdByName)}</td><td class="nowrap">${fmt(t.reachedOn)}</td>
       ${past ? `<td class="nowrap">${fmt(t.closedOn)}</td><td class="nowrap">${plural(daysActive(t), 'day')}</td>` : `<td>${age(t)}</td>`}
@@ -72,7 +132,7 @@ function cards(list, mode) {
       <div><button class="link biz" data-open="${esc(t.id)}">${esc(t.business)}</button><div>${esc(t.supportType)}</div>
       <small>${t.processor ? 'Sent to ' + esc(t.processor) + '. ' : ''}Reached out ${fmt(t.reachedOn)}. Submitted by ${esc(t.createdByName)}, ${daysSinceAdded(t) ? plural(daysSinceAdded(t), 'day') + ' ago' : 'today'}.</small>
       ${st === 'closed' ? `<small><b>${esc(t.result || 'Outcome not set')}.</b> ${esc(t.outcome)}</small>` : ''}</div>
-      ${st === 'closed' ? '' : nextBtn(t)}</article>`;
+      ${updateNote(t)}${st === 'closed' ? '' : nextBtn(t)}</article>`;
   }).join('')}</div>`;
 }
 const listing = (list, mode) => wide.matches ? table(list, mode) : cards(list, mode);
@@ -80,6 +140,7 @@ const listing = (list, mode) => wide.matches ? table(list, mode) : cards(list, m
 function render() {
   if (!S.user || !S.loaded) return;
   document.querySelectorAll('[data-tab]').forEach(b => b.dataset.tab === S.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  renderNews();
   const r = range(), inBiz = S.tab === 'businesses';
   $('tools').hidden = inBiz && S.biz !== null;
   $('period').hidden = inBiz;
@@ -95,8 +156,12 @@ function render() {
   }).join('');
   if (!rep) $('sort').value = `${S.sort[S.tab].by}:${S.sort[S.tab].dir}`;
 
-  $('tiles').hidden = S.tab !== 'open';
-  if (S.tab === 'open') {
+  $('tiles').hidden = S.tab !== 'open' || S.news;
+  if (S.news) {
+    $('tools').hidden = $('reportBar').hidden = true;
+    const latest = t => S.unread.get(t.id).at(-1).at;
+    $('view').innerHTML = cards(S.tickets.filter(t => S.unread.has(t.id)).sort((a, b) => latest(b) - latest(a)), 'open');
+  } else if (S.tab === 'open') {
     const all = base('open'), n = {};
     all.forEach(t => { const k = stageOf(t); n[k] = (n[k] || 0) + 1; if (flagOf(t, S.settings)) n.flag = (n.flag || 0) + 1; });
     $('tiles').innerHTML = [['all', 'All open', all.length], ['new', 'New'], ['sent', 'Sent in'], ['completed', 'Completed'], ['followup', '2 day follow-up'], ['flag', 'Flagged']]
@@ -145,7 +210,7 @@ function renderBusinesses() {
     <small>${plural(b.tickets.length, 'ticket')}${b.open ? `, ${b.open} open` : ''}</small><small>Last one ${fmt(b.last)}: ${esc(b.tickets[0].supportType)}</small></div></article>`).join('')}</div>`
     : empty(S.q ? 'No businesses match your search.' : 'Businesses appear here once they have a ticket.', S.q);
 }
-function showBiz(key) { S.tab = 'businesses'; S.biz = key; S.q = $('search').value = ''; render(); scrollTo(0, 0); }
+function showBiz(key) { S.news = false; S.tab = 'businesses'; S.biz = key; S.q = $('search').value = ''; render(); scrollTo(0, 0); }
 
 /* ---------- reports ---------- */
 function currentReport() {
@@ -167,7 +232,7 @@ function renderReport() {
     <dl class="figures">${rep.figures.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <div class="groups">${rep.groups.map(([name, rows]) => `<section><h3>${name}</h3>${rows.map(r => `<div class="bar"><span>${esc(r.name)}</span><b>${r.count}</b><i style="width:${100 * r.count / rows[0].count}%"></i></div>`).join('')}</section>`).join('')}</div>
     <h3>${plural(n, 'ticket')} in this report</h3>${cards(rep.list.slice(0, 60), 'open').replace(/<button class="" data-next[^>]*>[^<]*<\/button>/g, '')}${n > 60 ? `<p class="hint">Showing the newest 60. The downloads include all ${n}.</p>` : ''}`;
-  import('./vendor/pdf.js').catch(() => {}); // ready before the button is pressed, so phones allow the share sheet
+  import('./vendor/pdf.js?v=20261229194747').catch(() => {}); // ready before the button is pressed, so phones allow the share sheet
 }
 const fileName = (rep, ext) => `${bizKey(rep.title).replace(/ /g, '-')}-${ymd()}.${ext}`;
 async function deliver(blob, name) {
@@ -192,7 +257,7 @@ $('pdfBtn').onclick = async () => {
 };
 
 /* ---------- ticket panel ---------- */
-function openTicket(id) { S.openId = id; $('noteText').value = ''; renderTicket(); if (!$('ticketDlg').open) $('ticketDlg').showModal(); $('ticketDlg').scrollTop = 0; }
+function openTicket(id) { S.openId = id; S.fresh = []; $('noteText').value = ''; $('ping').hidden = true; readOpen(); render(); if (!$('ticketDlg').open) $('ticketDlg').showModal(); $('ticketDlg').scrollTop = 0; }
 function renderTicket() {
   if (!S.openId) return;
   const t = get(S.openId);
@@ -207,7 +272,7 @@ function renderTicket() {
     <div class="acts">${nextBtn(t, 'primary')}${st === 'closed' ? '<button data-reopen>Reopen ticket</button>' : ''}<button data-edit>Edit</button><button data-delete>Delete</button></div>
     <dl>${rows.filter(r => r[1] || r[1] === 0).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
   const same = S.tickets.filter(x => x.id !== t.id && bizKey(x.business) === bizKey(t.business)).sort((a, b) => b.reachedOn.localeCompare(a.reachedOn));
-  $('ticketMore').innerHTML = `<h3>Activity</h3><ul class="log">${[...(t.log || [])].sort((a, b) => b.at - a.at).map(e => `<li>${esc(e.text)}<small>${esc(e.by)}, ${new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></li>`).join('')}</ul>
+  $('ticketMore').innerHTML = `<h3>Activity</h3><ul class="log">${[...(t.log || [])].sort((a, b) => b.at - a.at).map(e => `<li>${S.fresh.includes(e.at + e.text) ? '<span class="upd"><b>New</b></span> ' : ''}${esc(e.text)}<small>${esc(e.by)}, ${new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></li>`).join('')}</ul>
     <h3>Other tickets for ${esc(t.business)}</h3>${same.length ? `<ul class="log">${same.slice(0, 5).map(x => `<li><button class="link" data-open="${esc(x.id)}">${esc(x.supportType)}</button><small>${fmt(x.reachedOn)}, ${STAGES[stageOf(x)]}${x.result ? ', ' + esc(x.result.toLowerCase()) : ''}</small></li>`).join('')}</ul><p><button data-bizof="${esc(t.id)}">See all ${same.length + 1} tickets</button></p>` : '<p>This is their only ticket.</p>'}`;
 }
 
@@ -308,7 +373,9 @@ $('form').onsubmit = e => {
 document.addEventListener('click', e => {
   const b = e.target.closest('button'), d = b?.dataset || {};
   if (b && 'close' in d) return b.closest('dialog').close();
-  if (d.tab) { S.tab = d.tab; S.biz = null; S.stage = 'all'; render(); return scrollTo(0, 0); }
+  if ('news' in d) { S.news = !S.news; render(); return scrollTo(0, 0); }
+  if ('readall' in d) { for (const id of [...S.unread.keys()]) markRead(get(id)); return render(); }
+  if (d.tab) { S.news = false; S.tab = d.tab; S.biz = null; S.stage = 'all'; render(); return scrollTo(0, 0); }
   if (d.stage) { S.stage = d.stage; return render(); }
   if (d.p) { S.period = d.p; S.offset = 0; return render(); }
   if (d.sort) { const s = S.sort[S.tab]; return setSort(d.sort, s.by === d.sort ? -s.dir : d.sort === 'name' || d.sort === 'status' ? 1 : -1); }
@@ -332,24 +399,29 @@ $('ticketDlg').addEventListener('close', () => { S.openId = null; });
 $('delYes').onclick = () => { const id = S.openId; $('deleteDlg').close(); $('ticketDlg').close(); write(S.store.remove(id), 'Ticket deleted'); };
 function setSort(by, dir) { S.sort[S.tab] = { by, dir }; try { localStorage.setItem('feist-ticket-sort', JSON.stringify(S.sort)); } catch {} render(); }
 $('sort').onchange = e => { const [by, dir] = e.target.value.split(':'); setSort(by, +dir); };
-$('search').oninput = e => { S.q = e.target.value; S.biz = null; render(); };
+$('search').oninput = e => { S.news = false; S.q = e.target.value; S.biz = null; render(); };
 $('prev').onclick = () => { S.offset--; render(); };
 $('next').onclick = () => { S.offset++; render(); };
 $('from').onchange = e => { S.from = e.target.value; render(); };
 $('to').onchange = e => { S.to = e.target.value; render(); };
 $('newBtn').onclick = () => openForm();
-$('settingsBtn').onclick = () => { $('set-warn').value = S.settings.warnDays; $('set-late').value = S.settings.lateDays; $('setErr').hidden = true; $('settingsDlg').showModal(); };
+$('settingsBtn').onclick = () => { $('set-warn').value = S.settings.warnDays; $('set-late').value = S.settings.lateDays; $('setErr').hidden = $('alertNote').hidden = true; $('set-sound').checked = prefs.sound; $('alertRow').hidden = !canAlert; $('set-alert').checked = prefs.alert && canAlert && Notification.permission === 'granted'; $('settingsDlg').showModal(); };
+$('set-alert').onchange = async e => {
+  if (e.target.checked && await Notification.requestPermission() !== 'granted') { e.target.checked = false; $('alertNote').hidden = false; }
+};
 $('settingsForm').onsubmit = e => {
   e.preventDefault();
   const warnDays = +$('set-warn').value, lateDays = +$('set-late').value;
   if (lateDays <= warnDays) { $('setErr').textContent = 'The red flag needs more days than the yellow flag.'; $('setErr').hidden = false; return; }
-  write(S.store.saveSettings({ warnDays, lateDays }), 'Settings saved'); $('settingsDlg').close();
+  prefs.sound = $('set-sound').checked; prefs.alert = $('set-alert').checked;
+  try { localStorage.setItem('feist-alerts', JSON.stringify(prefs)); } catch {}
+  if (warnDays !== S.settings.warnDays || lateDays !== S.settings.lateDays) write(S.store.saveSettings({ warnDays, lateDays }), 'Settings saved'); else toast('Settings saved'); $('settingsDlg').close();
 };
 $('signOut').onclick = $('gateOut').onclick = () => S.store.signOut().catch(() => toast('Could not sign out. Try again.'));
 wide.addEventListener('change', render);
 let today = ymd();
 const tick = () => { if (ymd() !== today) { today = ymd(); render(); } };
-setInterval(tick, 60000); document.addEventListener('visibilitychange', tick);
+setInterval(tick, 60000); document.addEventListener('visibilitychange', () => { tick(); if (!document.hidden && S.loaded && S.unread.has(S.openId)) { readOpen(); render(); } });
 
 /* ---------- start ---------- */
 function gate(msg, signIn, out) { $('app').hidden = true; $('gate').hidden = false; $('gateMsg').textContent = msg; $('signIn').hidden = !signIn; $('gateOut').hidden = !out; }
@@ -362,15 +434,15 @@ $('signIn').onclick = async () => {
 };
 async function start() {
   const demo = window.FEIST_DEMO || new URLSearchParams(location.search).has('demo');
-  S.store = demo ? (await import('./store-demo.js')).demoStore() : (await import('./store-firebase.js')).firebaseStore();
+  S.store = demo ? (await import('./store-demo.js?v=20261229194747')).demoStore() : (await import('./store-firebase.js?v=20261229194747')).firebaseStore();
   $('demoNote').hidden = !demo; $('signOut').hidden = demo;
   let stop;
   S.store.onUser(u => {
-    stop?.(); stop = null; S.user = u; S.loaded = false; S.tickets = [];
+    stop?.(); stop = null; S.user = u; S.loaded = false; S.tickets = []; S.unread = new Map(); document.title = 'Feist service tickets';
     if (!u) return gate('Sign in with your Feist email to see and manage tickets.', true);
     $('whoami').textContent = demo ? 'Preview mode' : `Signed in as ${u.email}`;
     gate('Loading tickets…');
-    stop = S.store.watch(list => { S.tickets = list; S.loaded = true; $('gate').hidden = true; $('app').hidden = false; render(); },
+    stop = S.store.watch(list => { takeTickets(list); S.loaded = true; $('gate').hidden = true; $('app').hidden = false; render(); },
       s => { S.settings = { ...DEFAULTS, ...s }; render(); },
       err => { console.error(err); document.querySelectorAll('dialog[open]').forEach(d => d.close()); gate(err.code === 'permission-denied' ? `${u.email} does not have access to these tickets.` : 'The tickets could not be loaded. Check your connection and reload.', false, true); });
   });

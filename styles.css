@@ -83,6 +83,12 @@ button:disabled{opacity:.45;cursor:default}
 .groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
 .bar{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:5px 0;overflow-wrap:anywhere}.bar i{grid-column:1/-1;height:7px;background:var(--blue);border-radius:4px}
 
+#news{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--green);border-radius:10px;padding:10px 14px;margin-bottom:16px}#news b{margin-right:auto}#news button{border-color:transparent}
+.upd{display:block;margin-top:4px;font-size:14px;overflow-wrap:anywhere}.upd b{display:inline-block;background:var(--green);border-radius:5px;padding:1px 7px;margin-right:3px}
+.log .upd{display:inline}
+#ping{position:fixed;top:calc(14px + env(safe-area-inset-top));right:16px;z-index:9;width:min(380px,calc(100vw - 32px));display:grid;gap:2px;text-align:start;padding:14px 16px;background:var(--ink);color:#fff;border:0;border-left:8px solid var(--green);box-shadow:0 6px 22px rgb(0 0 0/.35);overflow-wrap:anywhere}#ping span{font-weight:400}
+#settingsForm h3{font-size:16px;margin:22px 0 0}#settingsForm .check{display:flex;align-items:center;gap:10px;font-weight:400;font-size:16px}.check input{width:22px;min-height:22px;height:22px;margin:0;flex:none;accent-color:var(--blue)}
+
 dialog{border:0;border-radius:14px;padding:22px;width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;color:var(--ink);overscroll-behavior:contain}
 dialog::backdrop{background:rgb(20 25 40/.5)}
 dialog h2{font-size:24px;line-height:1.15;overflow-wrap:anywhere}

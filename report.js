@@ -1,5 +1,5 @@
 // Builds a report from tickets, and turns it into a CSV or PDF file.
-import { STAGES, ymd, fmt, stageOf, daysActive, daysSinceAdded, bizKey } from './logic.js';
+import { STAGES, ymd, fmt, stageOf, daysActive, daysSinceAdded, bizKey } from './logic.js?v=20261229194747';
 
 const tally = (list, name) => {
   const m = new Map();
@@ -48,7 +48,7 @@ export function toCsv(report) {
 // The PDF's built-in font covers Western European letters only.
 const plain = v => String(v ?? '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').normalize('NFC').replace(/[^\n\x20-\x7e\xa0-\xff]/g, '?');
 export async function toPdf(report, logo) {
-  const { jsPDF, autoTable } = await import('./vendor/pdf.js');
+  const { jsPDF, autoTable } = await import('./vendor/pdf.js?v=20261229194747');
   const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'landscape' });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 36, blue = [34, 83, 165], ink = [35, 31, 32], soft = [93, 89, 90];
   doc.setProperties({ title: plain(report.title) });

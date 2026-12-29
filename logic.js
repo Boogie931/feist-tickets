@@ -21,6 +21,15 @@ export function flagOf(t, s, today = ymd()) {
   return '';
 }
 
+// Updates by the other person that this person has not read. `seen` holds how many log entries
+// each person has read; tickets from before this feature only count entries made after it.
+const UPDATES_SINCE = 1798573617756;
+export const seenKey = email => 'u_' + email.toLowerCase().replace(/[^a-z0-9]/g, '_');
+export function unreadOf(t, user) {
+  const log = t.log || [], n = t.seen?.[seenKey(user.email)];
+  return log.filter((e, i) => (n === undefined ? e.at > UPDATES_SINCE : i >= n) && (e.email ? e.email !== user.email : e.by !== user.name));
+}
+
 // "Joe's Pizza", "Joes Pizza" and "JOES  PIZZA" count as one business.
 export const bizKey = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/['’.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function matches(t, q) {
