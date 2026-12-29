@@ -41,7 +41,7 @@
       <button data-tab="past">Past tickets</button>
       <button data-tab="businesses">Businesses</button>
     </nav>
-    <input id="search" type="search" placeholder="Search business, contact or issue" aria-label="Search tickets" autocomplete="off">
+    <input id="search" type="search" placeholder="Search business, owner or issue" aria-label="Search tickets" autocomplete="off">
   </div>
 
   <main>
@@ -74,15 +74,17 @@
       <label class="wide" for="f-business">Business name
         <input id="f-business" name="business" list="dl-business" autocomplete="off" maxlength="200" required></label>
       <p id="known" class="wide" hidden></p>
+      <label for="f-owner">Owner's name
+        <input id="f-owner" name="owner" autocomplete="off" maxlength="200"></label>
+      <label for="f-contact">Contact person at business
+        <input id="f-contact" name="contact" autocomplete="off" maxlength="200"></label>
       <label class="wide" for="f-supportType">Type of support needed
         <input id="f-supportType" name="supportType" list="dl-support" autocomplete="off" maxlength="200" required></label>
       <label for="f-reachedOn">Date merchant reached out
         <input id="f-reachedOn" name="reachedOn" type="date" required></label>
       <label for="f-processor">Back end processor sent to
         <input id="f-processor" name="processor" list="dl-processor" autocomplete="off" maxlength="200"></label>
-      <label for="f-contact">Contact person at business
-        <input id="f-contact" name="contact" autocomplete="off" maxlength="200"></label>
-      <label for="f-status">Status
+      <label class="wide" for="f-status">Status
         <select id="f-status" name="status">
           <option value="new">New</option>
           <option value="sent">Sent in</option>

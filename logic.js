@@ -25,7 +25,7 @@ export function flagOf(t, s, today = ymd()) {
 export const bizKey = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/['’.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function matches(t, q) {
   if (!q.trim()) return true;
-  const hay = bizKey([t.business, t.contact, t.supportType, t.processor, t.notes, t.result, t.outcome, t.createdByName].join(' '));
+  const hay = bizKey([t.business, t.owner, t.contact, t.supportType, t.processor, t.notes, t.result, t.outcome, t.createdByName].join(' '));
   return bizKey(q).split(' ').every(w => hay.includes(w));
 }
 

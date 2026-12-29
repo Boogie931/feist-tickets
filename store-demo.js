@@ -16,13 +16,14 @@ export function demoStore() {
     ['Bluebird Bakery', 'Equipment replacement', 35, 'Processor B', 'closed', 'Sam Ortiz', B, '', 27, 'Resolved', 'New terminal delivered and tested.'],
     ['Pine & Main Hardware', 'Statement question', 22, 'Processor B', 'closed', 'Tom Reed', J, '', 20, 'Not resolved', 'Merchant decided to wait until the new year.']
   ];
+  const owners = { 'Harbor Street Cafe': 'Elena Lopez', 'Pine & Main Hardware': 'Walt Reed', 'Bluebird Bakery': 'Nina Ortiz' };
   let list = rows.map((r, i) => {
     const at = day(r[2]).getTime();
     const log = [{ at, by: r[6].name, text: 'Added the ticket' }];
     if (r[4] !== 'new') log.push({ at: day(Math.max(r[2] - 1, 0)).getTime(), by: r[6].name, text: 'Moved to Sent in' });
     if (r[8] != null) log.push({ at: day(r[8]).getTime(), by: r[6].name, text: 'Moved to Completed' });
     return {
-      id: 'demo' + i, business: r[0], supportType: r[1], reachedOn: ymd(day(r[2])), processor: r[3], status: r[4], contact: r[5], notes: r[7],
+      id: 'demo' + i, business: r[0], supportType: r[1], reachedOn: ymd(day(r[2])), processor: r[3], status: r[4], owner: owners[r[0]] || '', contact: r[5], notes: r[7],
       completedOn: r[8] != null ? ymd(day(r[8])) : '', result: r[9] || '', outcome: r[10] || '',
       closedOn: r[4] === 'closed' ? ymd(day(r[8] - 2)) : '', createdAt: at, createdByEmail: r[6].email, createdByName: r[6].name, log
     };

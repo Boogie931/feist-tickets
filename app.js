@@ -122,6 +122,8 @@ function businesses() {
   }
   return [...m.values()];
 }
+// Most recent ticket that names an owner, since older tickets may not have one.
+const ownerOf = name => businesses().find(b => b.key === bizKey(name))?.tickets.find(t => t.owner)?.owner || '';
 function renderBusinesses() {
   const all = businesses();
   if (S.biz !== null) {
@@ -148,7 +150,7 @@ function renderTicket() {
   const t = get(S.openId);
   if (!t) { S.openId = null; $('ticketDlg').close(); return; }
   const st = stageOf(t), order = ['new', 'sent', 'completed', 'followup', 'closed'], at = order.indexOf(st);
-  const rows = [['Contact', t.contact], ['Processor sent to', t.processor], ['Merchant reached out', fmt(t.reachedOn)], ['Submitted by', `${t.createdByName}, ${fmt(ymd(new Date(t.createdAt)))}`],
+  const rows = [['Owner', t.owner], ['Contact', t.contact], ['Processor sent to', t.processor], ['Merchant reached out', fmt(t.reachedOn)], ['Submitted by', `${t.createdByName}, ${fmt(ymd(new Date(t.createdAt)))}`],
     ['Days since added', daysSinceAdded(t)], ['Completed', t.completedOn && fmt(t.completedOn)], ['Follow-up due', st !== 'closed' && t.completedOn && fmt(dueOn(t))], ['Closed', t.closedOn && fmt(t.closedOn)],
     ['Outcome', [t.result, t.outcome].filter(Boolean).join('\n')], ['Notes', t.notes]];
   $('ticketBody').innerHTML = `<div class="head"><h2 id="tTitle">${esc(t.business)}</h2><button data-close>Close</button></div>
@@ -191,8 +193,8 @@ $('noteForm').onsubmit = e => {
 };
 
 /* ---------- add and edit ---------- */
-const FIELDS = ['business', 'supportType', 'reachedOn', 'processor', 'contact', 'status', 'completedOn', 'result', 'outcome', 'notes'];
-const LABEL = { business: 'business name', supportType: 'support needed', reachedOn: 'date reached out', processor: 'processor', contact: 'contact', status: 'status', completedOn: 'date completed', result: 'outcome', outcome: 'outcome details', notes: 'notes' };
+const FIELDS = ['business', 'owner', 'supportType', 'reachedOn', 'processor', 'contact', 'status', 'completedOn', 'result', 'outcome', 'notes'];
+const LABEL = { business: 'business name', owner: "owner's name", supportType: 'support needed', reachedOn: 'date reached out', processor: 'processor', contact: 'contact', status: 'status', completedOn: 'date completed', result: 'outcome', outcome: 'outcome details', notes: 'notes' };
 function openForm(t, preset = {}) {
   S.editId = t?.id || null;
   const v = { reachedOn: ymd(), status: 'new', ...t, ...preset };
@@ -219,7 +221,7 @@ $('f-status').onchange = formState;
 $('f-business').oninput = formState;
 $('f-business').onchange = () => {
   const b = businesses().find(x => x.key === bizKey($('f-business').value));
-  if (b && !S.editId) { $('f-business').value = b.name; if (!$('f-contact').value) $('f-contact').value = b.tickets[0].contact || ''; }
+  if (b && !S.editId) { $('f-business').value = b.name; if (!$('f-owner').value) $('f-owner').value = ownerOf(b.name); if (!$('f-contact').value) $('f-contact').value = b.tickets[0].contact || ''; }
 };
 $('form').onsubmit = e => {
   e.preventDefault();
@@ -257,7 +259,7 @@ document.addEventListener('click', e => {
   if (d.sort) { const s = S.sort[S.tab]; return setSort(d.sort, s.by === d.sort ? -s.dir : d.sort === 'name' || d.sort === 'status' ? 1 : -1); }
   if (d.next) return advance(d.next);
   if (d.open) return openTicket(d.open);
-  if (d.newfor) { const t = get(d.newfor); return openForm(null, { business: t.business, contact: t.contact }); }
+  if (d.newfor) { const t = get(d.newfor); return openForm(null, { business: t.business, owner: ownerOf(t.business), contact: t.contact }); }
   if (d.bizof) { const k = bizKey(get(d.bizof).business); $('ticketDlg').close(); return showBiz(k); }
   if ('new' in d) return openForm();
   if ('allbiz' in d) { S.biz = null; return render(); }
