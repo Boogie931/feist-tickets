@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feist service tickets</title>
+<meta name="claude:search" content="A service ticket tracker for a point of sale company. Staff add merchant tickets, move them through New, Sent in, Completed and 2 day follow-up, and look up past tickets by business. White page with a blue band, stage counts and a color flagged ticket list. Also called a help desk or support tracker.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2253a5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Feist Tickets">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<section id="gate">
+  <img src="logo.png" alt="Feist Point of Sale Solutions" width="762" height="256">
+  <h1>Service tickets</h1>
+  <p id="gateMsg" role="status">Loading…</p>
+  <button id="signIn" class="primary" hidden>Sign in with Google</button>
+  <button id="gateOut" hidden>Use a different account</button>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <img src="logo.png" alt="Feist Point of Sale Solutions" width="762" height="256">
+    <span id="demoNote" hidden>Preview with sample tickets. Changes here are not saved.</span>
+    <button id="settingsBtn">Settings</button>
+    <button id="newBtn" class="go">New ticket</button>
+  </header>
+
+  <div class="band">
+    <nav aria-label="Views">
+      <button data-tab="open">Open tickets</button>
+      <button data-tab="past">Past tickets</button>
+      <button data-tab="businesses">Businesses</button>
+    </nav>
+    <input id="search" type="search" placeholder="Search business, contact or issue" aria-label="Search tickets" autocomplete="off">
+  </div>
+
+  <main>
+    <div id="tiles" role="group" aria-label="Filter by stage"></div>
+
+    <div id="tools">
+      <div class="seg" id="period" role="group" aria-label="Filter by date the merchant reached out">
+        <button data-p="all">All dates</button><button data-p="week">Week</button><button data-p="month">Month</button><button data-p="custom">Custom</button>
+      </div>
+      <div id="stepper" hidden>
+        <button id="prev" aria-label="Earlier">‹</button><span id="periodLabel"></span><button id="next" aria-label="Later">›</button>
+      </div>
+      <div id="range" hidden>
+        <label>From <input type="date" id="from"></label>
+        <label>To <input type="date" id="to"></label>
+      </div>
+      <label id="sortWrap">Sort by
+        <select id="sort"></select>
+      </label>
+    </div>
+
+    <div id="view"></div>
+  </main>
+</div>
+
+<dialog id="formDlg" aria-labelledby="formTitle">
+  <form id="form" novalidate>
+    <div class="head"><h2 id="formTitle">New ticket</h2><button type="button" data-close>Cancel</button></div>
+    <div class="fields">
+      <label class="wide" for="f-business">Business name
+        <input id="f-business" name="business" list="dl-business" autocomplete="off" maxlength="200" required></label>
+      <p id="known" class="wide" hidden></p>
+      <label class="wide" for="f-supportType">Type of support needed
+        <input id="f-supportType" name="supportType" list="dl-support" autocomplete="off" maxlength="200" required></label>
+      <label for="f-reachedOn">Date merchant reached out
+        <input id="f-reachedOn" name="reachedOn" type="date" required></label>
+      <label for="f-processor">Back end processor sent to
+        <input id="f-processor" name="processor" list="dl-processor" autocomplete="off" maxlength="200"></label>
+      <label for="f-contact">Contact person at business
+        <input id="f-contact" name="contact" autocomplete="off" maxlength="200"></label>
+      <label for="f-status">Status
+        <select id="f-status" name="status">
+          <option value="new">New</option>
+          <option value="sent">Sent in</option>
+          <option value="completed">Completed</option>
+          <option value="followup">2 day follow-up</option>
+          <option value="closed">Follow-up done (past ticket)</option>
+        </select></label>
+      <label for="f-completedOn" data-done>Date completed
+        <input id="f-completedOn" name="completedOn" type="date"></label>
+      <label for="f-result" data-done>Outcome
+        <select id="f-result" name="result"><option value="">Not set</option><option>Resolved</option><option>Not resolved</option></select></label>
+      <label class="wide" for="f-outcome" data-done>Outcome details
+        <textarea id="f-outcome" name="outcome" rows="2" maxlength="5000"></textarea></label>
+      <label class="wide" for="f-notes">Additional notes
+        <textarea id="f-notes" name="notes" rows="4" maxlength="5000"></textarea></label>
+    </div>
+    <p id="formErr" class="err" role="alert" hidden></p>
+    <div class="foot"><button class="primary" id="saveBtn">Add ticket</button></div>
+    <datalist id="dl-business"></datalist><datalist id="dl-support"></datalist><datalist id="dl-processor"></datalist>
+  </form>
+</dialog>
+
+<dialog id="ticketDlg" aria-labelledby="tTitle">
+  <div id="ticketBody"></div>
+  <form id="noteForm">
+    <label for="noteText">Add an update</label>
+    <div><input id="noteText" autocomplete="off" maxlength="2000" placeholder="Called merchant, left voicemail"><button>Add</button></div>
+  </form>
+  <div id="ticketMore"></div>
+</dialog>
+
+<dialog id="stepDlg" aria-labelledby="stepTitle">
+  <form id="stepForm">
+    <h2 id="stepTitle"></h2>
+    <p id="stepText"></p>
+    <label for="s-result">Outcome
+      <select id="s-result"><option>Resolved</option><option>Not resolved</option></select></label>
+    <label for="s-outcome">Outcome details
+      <textarea id="s-outcome" rows="3" maxlength="5000" placeholder="What fixed it, or what is still open"></textarea></label>
+    <div class="foot"><button type="button" data-close>Cancel</button><button class="primary" id="stepSave"></button></div>
+  </form>
+</dialog>
+
+<dialog id="deleteDlg" aria-labelledby="delTitle">
+  <h2 id="delTitle">Delete this ticket?</h2>
+  <p id="delText"></p>
+  <div class="foot"><button data-close>Keep it</button><button id="delYes" class="danger">Delete ticket</button></div>
+</dialog>
+
+<dialog id="settingsDlg" aria-labelledby="setTitle">
+  <form id="settingsForm">
+    <h2 id="setTitle">Settings</h2>
+    <p>Tickets in New or Sent in are flagged by how many days they have been active. These numbers apply to everyone.</p>
+    <label for="set-warn">Yellow flag after (days) <input id="set-warn" type="number" min="1" max="365" inputmode="numeric" required></label>
+    <label for="set-late">Red flag after (days) <input id="set-late" type="number" min="2" max="366" inputmode="numeric" required></label>
+    <p id="setErr" class="err" role="alert" hidden></p>
+    <div class="foot"><button type="button" data-close>Cancel</button><button class="primary">Save</button></div>
+    <p class="who"><span id="whoami"></span> <button type="button" id="signOut">Sign out</button></p>
+  </form>
+</dialog>
+
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
