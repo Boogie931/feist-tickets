@@ -40,6 +40,7 @@
       <button data-tab="open">Open tickets</button>
       <button data-tab="past">Past tickets</button>
       <button data-tab="businesses">Businesses</button>
+      <button data-tab="reports">Reports</button>
     </nav>
     <input id="search" type="search" placeholder="Search business, owner or issue" aria-label="Search tickets" autocomplete="off">
   </div>
@@ -61,6 +62,14 @@
       <label id="sortWrap">Sort by
         <select id="sort"></select>
       </label>
+    </div>
+
+    <div id="reportBar" hidden>
+      <label for="r-scope">Tickets
+        <select id="r-scope"><option value="all">All tickets</option><option value="open">Open tickets</option><option value="past">Past tickets</option></select></label>
+      <label for="r-biz">Business
+        <select id="r-biz"></select></label>
+      <div><button id="csvBtn">Download CSV</button><button id="pdfBtn" class="primary">Download PDF</button></div>
     </div>
 
     <div id="view"></div>

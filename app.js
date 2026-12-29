@@ -1,4 +1,5 @@
 import { STAGES, DEFAULTS, ymd, addDays, fmt, daysBetween, stageOf, dueOn, daysActive, daysSinceAdded, flagOf, bizKey, periodRange, inRange, matches, sorters } from './logic.js';
+import { buildReport, toCsv, toPdf } from './report.js';
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,11 +87,13 @@ function render() {
   $('range').hidden = inBiz || S.period !== 'custom';
   $('periodLabel').textContent = r?.label || '';
   document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === S.period));
-  $('sort').innerHTML = SORTS[S.tab].flatMap(([k, l]) => {
+  const rep = S.tab === 'reports';
+  $('reportBar').hidden = !rep; $('sortWrap').hidden = rep;
+  if (!rep) $('sort').innerHTML = SORTS[S.tab].flatMap(([k, l]) => {
     const [up, down] = k === 'name' ? ['A to Z', 'Z to A'] : k === 'status' ? (S.tab === 'past' ? ['A to Z', 'Z to A'] : ['New first', 'Follow-up first']) : ['closed', 'recent'].includes(k) ? ['oldest first', 'newest first'] : ['lowest first', 'highest first'];
     return [[1, up], [-1, down]].map(([d, x]) => `<option value="${k}:${d}">${l}, ${x}</option>`);
   }).join('');
-  $('sort').value = `${S.sort[S.tab].by}:${S.sort[S.tab].dir}`;
+  if (!rep) $('sort').value = `${S.sort[S.tab].by}:${S.sort[S.tab].dir}`;
 
   $('tiles').hidden = S.tab !== 'open';
   if (S.tab === 'open') {
@@ -105,7 +108,8 @@ function render() {
   } else if (S.tab === 'past') {
     const list = sorted(base('past'), 'past');
     $('view').innerHTML = list.length ? listing(list, 'past') : empty(S.q || S.period !== 'all' ? 'No past tickets match this view.' : 'Tickets move here once their follow-up is done.', S.q || S.period !== 'all');
-  } else renderBusinesses();
+  } else if (rep) renderReport();
+  else renderBusinesses();
   renderTicket();
 }
 const empty = (m, filtered) => `<div class="empty"><p>${m}</p>${filtered ? '<button data-clear>Clear search and filters</button>' : '<button class="primary" data-new>New ticket</button>'}</div>`;
@@ -142,6 +146,50 @@ function renderBusinesses() {
     : empty(S.q ? 'No businesses match your search.' : 'Businesses appear here once they have a ticket.', S.q);
 }
 function showBiz(key) { S.tab = 'businesses'; S.biz = key; S.q = $('search').value = ''; render(); scrollTo(0, 0); }
+
+/* ---------- reports ---------- */
+function currentReport() {
+  const scope = $('r-scope').value, key = $('r-biz').value, r = range(), biz = key && businesses().find(b => b.key === key);
+  const list = [...(scope !== 'past' ? base('open') : []), ...(scope !== 'open' ? base('past') : [])].filter(t => !key || bizKey(t.business) === key);
+  const dates = !r ? 'All dates' : r.label || (r.from && r.to ? `${fmt(r.from)} to ${fmt(r.to)}` : r.from ? `From ${fmt(r.from)}` : r.to ? `Up to ${fmt(r.to)}` : 'All dates');
+  return buildReport(list, {
+    title: biz ? `${biz.name} service tickets` : 'Service ticket report',
+    subtitle: [`${{ all: 'All tickets', open: 'Open tickets', past: 'Past tickets' }[scope]}, by date reached out: ${dates}`, S.q.trim() && `Matching "${S.q.trim()}"`].filter(Boolean).join('. ')
+  });
+}
+function renderReport() {
+  const now = $('r-biz').value, opts = businesses().sort((a, b) => a.name.localeCompare(b.name));
+  const html = '<option value="">All businesses</option>' + opts.map(b => `<option value="${esc(b.key)}">${esc(b.name)}</option>`).join('');
+  if ($('r-biz').dataset.for !== html) { $('r-biz').innerHTML = html; $('r-biz').dataset.for = html; $('r-biz').value = opts.some(b => b.key === now) ? now : ''; }
+  const rep = currentReport(), n = rep.list.length;
+  $('csvBtn').disabled = $('pdfBtn').disabled = !n;
+  $('view').innerHTML = !n ? empty('No tickets match this report.', true) : `<h2 class="repTitle">${esc(rep.title)}</h2><p class="hint">${esc(rep.subtitle)}</p>
+    <dl class="figures">${rep.figures.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <div class="groups">${rep.groups.map(([name, rows]) => `<section><h3>${name}</h3>${rows.map(r => `<div class="bar"><span>${esc(r.name)}</span><b>${r.count}</b><i style="width:${100 * r.count / rows[0].count}%"></i></div>`).join('')}</section>`).join('')}</div>
+    <h3>${plural(n, 'ticket')} in this report</h3>${cards(rep.list.slice(0, 60), 'open').replace(/<button class="" data-next[^>]*>[^<]*<\/button>/g, '')}${n > 60 ? `<p class="hint">Showing the newest 60. The downloads include all ${n}.</p>` : ''}`;
+  import('./vendor/pdf.js').catch(() => {}); // ready before the button is pressed, so phones allow the share sheet
+}
+const fileName = (rep, ext) => `${bizKey(rep.title).replace(/ /g, '-')}-${ymd()}.${ext}`;
+async function deliver(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  // Home screen apps on phones and iPads handle the share sheet better than a download.
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast(`Downloaded ${name}`);
+}
+async function logoData() {
+  const c = document.createElement('canvas'), im = document.querySelector('header img');
+  await im.decode(); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); return c.toDataURL('image/png');
+}
+$('r-scope').onchange = $('r-biz').onchange = () => render();
+$('csvBtn').onclick = () => { const r = currentReport(); deliver(new Blob([toCsv(r)], { type: 'text/csv;charset=utf-8' }), fileName(r, 'csv')); };
+$('pdfBtn').onclick = async () => {
+  const r = currentReport();
+  try { await deliver(await toPdf(r, await logoData().catch(() => null)), fileName(r, 'pdf')); } catch (e) { console.error(e); toast('The PDF could not be made. Check your connection and try again.'); }
+};
 
 /* ---------- ticket panel ---------- */
 function openTicket(id) { S.openId = id; $('noteText').value = ''; renderTicket(); if (!$('ticketDlg').open) $('ticketDlg').showModal(); $('ticketDlg').scrollTop = 0; }
@@ -270,7 +318,7 @@ document.addEventListener('click', e => {
   if (d.bizof) { const k = bizKey(get(d.bizof).business); $('ticketDlg').close(); return showBiz(k); }
   if ('new' in d) return openForm();
   if ('allbiz' in d) { S.biz = null; return render(); }
-  if ('clear' in d) { S.q = $('search').value = ''; S.stage = S.period = 'all'; return render(); }
+  if ('clear' in d) { $('r-scope').value = 'all'; $('r-biz').value = ''; S.q = $('search').value = ''; S.stage = S.period = 'all'; return render(); }
   if ('edit' in d) return openForm(get(S.openId));
   if ('reopen' in d) return write(S.store.update(S.openId, { status: 'sent', completedOn: '', closedOn: '' }, entry('Reopened the ticket')), 'Ticket reopened');
   if ('delete' in d) { const t = get(S.openId); $('delText').textContent = `${t.business}, ${t.supportType}. It will be removed for everyone and can't be brought back.`; return $('deleteDlg').showModal(); }

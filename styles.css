@@ -73,6 +73,14 @@ td small,.card small{display:block;color:var(--soft);font-size:14px}
 .card .r{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .bizhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}.bizhead h2{font-size:28px;line-height:1.1;margin-right:auto}
 
+#reportBar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:20px}#reportBar label{flex:0 1 240px}#reportBar div{display:flex;gap:10px;margin-left:auto}
+button:disabled{opacity:.45;cursor:default}
+.repTitle{font-size:28px;line-height:1.1;overflow-wrap:anywhere}#view h3{font-size:17px;margin:22px 0 10px}
+.figures{grid-template-columns:repeat(5,minmax(0,1fr));background:var(--blue);color:#fff;border:0;border-radius:10px;padding:14px 6px}
+.figures div{padding:0 12px;display:flex;flex-direction:column-reverse;justify-content:flex-end}.figures dt,.figures dd{padding:0;border:0;color:#fff}.figures dt{font-size:14px}.figures dd{font-size:28px;line-height:1.15;font-weight:800}
+.groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.bar{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:5px 0;overflow-wrap:anywhere}.bar i{grid-column:1/-1;height:7px;background:var(--blue);border-radius:4px}
+
 dialog{border:0;border-radius:14px;padding:22px;width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;color:var(--ink);overscroll-behavior:contain}
 dialog::backdrop{background:rgb(20 25 40/.5)}
 dialog h2{font-size:24px;line-height:1.15;overflow-wrap:anywhere}
@@ -110,8 +118,10 @@ dt,dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:a
   #range{width:100%}#range label{flex:1;display:block}#range input{width:100%}
   #sortWrap{margin:0;width:100%}#sort{flex:1}
   #newBtn{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;min-height:54px;padding-inline:22px;box-shadow:0 4px 14px rgb(0 0 0/.28)}
+  #reportBar label{flex:1 1 140px}#reportBar div{width:100%}#reportBar div button{flex:1}
+  .figures{grid-template-columns:1fr 1fr;gap:14px 0}.groups{grid-template-columns:minmax(0,1fr);gap:0}
   .card .foot button{flex:1}
   dialog{padding:18px}
 }
-@media(max-width:460px){.fields{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:460px){.band nav button{font-size:14px;padding-inline:2px}.fields{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
